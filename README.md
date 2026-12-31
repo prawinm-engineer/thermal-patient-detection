@@ -4,6 +4,12 @@
 
 *Biomedical Engineering · Patient monitoring · Nurse-call integration*
 
+<p align="center">
+  <img src="docs/prototype.webp" width="650" alt="Breadboard prototype in front of a laptop displaying the thermal map and presence indicator">
+  <br>
+  <em>Bench prototype showing the thermal map and live presence indicator.</em>
+</p>
+
 ## When does an empty bed need attention?
 
 An empty bed at the start of a shift and an empty bed moments after a patient gets up can look exactly the same. The difference is **what happened before the bed became empty**.
