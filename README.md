@@ -10,6 +10,10 @@
   <em>Bench prototype showing the thermal map and live presence indicator.</em>
 </p>
 
+## Dashboard preview
+
+[Download the ZIP](https://github.com/prawinm-engineer/thermal-patient-detection/archive/refs/heads/main.zip), extract it and open **demo.html**. The prototype’s original thermal display and colour palettes run on a loop of simulated readings. Device settings, live communication, recording and model controls are excluded. No real alerts are sent.
+
 ## When does an empty bed need attention?
 
 An empty bed at the start of a shift and an empty bed moments after a patient gets up can look exactly the same. The difference is **what happened before the bed became empty**.

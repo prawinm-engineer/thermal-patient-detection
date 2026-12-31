@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Patient Thermal Monitor</title>
+<style>
+  :root {
+    --bg:        #080c14;
+    --surface:   #0d1420;
+    --panel:     #111c2e;
+    --border:    #1a2d45;
+    --accent:    #00c8ff;
+    --accent2:   #0072ff;
+    --green:     #00e676;
+    --yellow:    #ffb300;
+    --red:       #ff3d3d;
+    --text:      #d8e8f0;
+    --muted:     #4a6278;
+    --label:     #607d8b;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Courier New', monospace;
+    font-size: 14px;
+  }
+
+  /* ══════════════════════════════════════════
+     HEADER — fixed at top
+  ══════════════════════════════════════════ */
+  #header {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 44px;
+    z-index: 100;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    gap: 16px;
+  }
+  #header h1 {
+    font-size: 0.82rem;
+    font-weight: bold;
+    letter-spacing: 3px;
+    color: var(--accent);
+    flex: 1;
+  }
+  #header h1 span { color: var(--muted); }
+  .hdr-chip {
+    font-size: 0.65rem;
+    padding: 3px 10px;
+    border-radius: 10px;
+    border: 1px solid;
+    letter-spacing: 1px;
+  }
+  #serial-status.ok  { color: var(--green); border-color: var(--green); }
+  #serial-status.err { color: var(--red);   border-color: var(--red);   }
+  #fps-chip { color: var(--muted); border-color: var(--border); }
+  #bg-chip  { color: var(--muted); border-color: var(--border); }
+
+  /* ══════════════════════════════════════════
+     ROOT LAYOUT — 3 columns
+  ══════════════════════════════════════════ */
+  #root {
+    position: fixed;
+    top: 44px; bottom: 0; left: 0; right: 0;
+    display: grid;
+    grid-template-columns: 1fr 260px;
+  }
+
+  /* ══════════════════════════════════════════
+     LEFT COLUMN — thermal + status below
+  ══════════════════════════════════════════ */
+  #left {
+    display: flex;
+    flex-direction: column;
+    padding: 10px 8px 10px 12px;
+    gap: 8px;
+    overflow: hidden;
+  }
+
+  /* Thermal block */
+  #thermal-block {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+    min-height: 0;
+  }
+  #thermal-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  #thermal-title { font-size: 0.6rem; color: var(--muted); letter-spacing: 2px; }
+  #cm-bar {
+    display: flex;
+    gap: 4px;
+  }
+  .cm-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    color: var(--muted);
+    font-size: 0.58rem;
+    padding: 2px 7px;
+    cursor: pointer;
+    font-family: inherit;
+    letter-spacing: 0.5px;
+    transition: all 0.15s;
+  }
+  .cm-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .cm-btn.active { background: var(--accent); color: #000; border-color: var(--accent); font-weight: bold; }
+
+  #canvas-wrap {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+  #thermal-canvas {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    border-radius: 4px;
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    display: block;
+  }
+
+  /* Colorbar */
+  #colorbar-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  #colorbar-canvas {
+    flex: 1;
+    height: 10px;
+    border-radius: 2px;
+    border: 1px solid var(--border);
+  }
+  .cb-val { font-size: 0.6rem; color: var(--muted); }
+
+  /* ── Mode badge ── */
+  #mode-badge {
+    font-size: 1.1rem;
+    font-weight: bold;
+    padding: 10px 16px;
+    border-radius: 6px;
+    text-align: center;
+    letter-spacing: 1.5px;
+    border: 1px solid transparent;
+    transition: background 0.3s, color 0.3s, border-color 0.3s;
+    flex-shrink: 0;
+  }
+  #mode-badge.mode0 { background: #0d1420; color: var(--muted); border-color: var(--border); }
+  #mode-badge.mode1 { background: #1a0505; color: #ff8080; border-color: #7f1d1d; }
+  #mode-badge.mode2 { background: #1a1000; color: #fde68a; border-color: #713f12; }
+  #mode-badge.mode3 { background: #1a0000; color: #fecaca; border-color: var(--red); animation: blink 0.9s step-start infinite; }
+  #mode-badge.mode4 { background: #001a08; color: #86efac; border-color: #14532d; }
+
+  /* ── Below-thermal row: state cards + conf ── */
+  #bottom-row {
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+    align-items: stretch;
+  }
+
+  /* Patient state 3-card block */
+  #ps-block {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .ps-sec-title { font-size: 0.55rem; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; }
+  .ps-cards { display: flex; gap: 6px; }
+  .ps-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 14px 6px;
+    min-width: 70px;
+    background: #090f1a;
+    transition: background 0.25s, border-color 0.25s;
+  }
+  .ps-icon { font-size: 1.5rem; line-height: 1; }
+  .ps-lbl { font-size: 0.62rem; color: var(--muted); text-align: center; line-height: 1.3; transition: color 0.25s; }
+  .ps-dot { width: 8px; height: 8px; border-radius: 50%; background: #1a2d45; margin-top: 2px; transition: background 0.25s, box-shadow 0.25s; }
+
+  #ps-moving.active  { background: #1a0505; border-color: var(--red); }
+  #ps-moving.active  .ps-lbl { color: #fca5a5; font-weight: bold; }
+  #ps-moving.active  .ps-dot { background: var(--red); box-shadow: 0 0 6px var(--red); }
+  #ps-sitting.active { background: #1a1000; border-color: var(--yellow); }
+  #ps-sitting.active .ps-lbl { color: #fde68a; font-weight: bold; }
+  #ps-sitting.active .ps-dot { background: var(--yellow); box-shadow: 0 0 6px var(--yellow); }
+  #ps-leftbed.active { background: #1a0000; border-color: var(--red); animation: blink 0.8s step-start infinite; }
+  #ps-leftbed.active .ps-lbl { color: #fecaca; font-weight: bold; }
+  #ps-leftbed.active .ps-dot { background: var(--red); box-shadow: 0 0 10px var(--red); }
+
+  /* Confidence bar (sits next to ps-block in bottom-row) */
+  #conf-block {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+    flex: 1;
+  }
+  #conf-label { font-size: 0.58rem; color: var(--muted); letter-spacing: 1.5px; }
+  #conf-bar-bg { flex: 1; background: #1e293b; border-radius: 4px; height: 12px; overflow: hidden; }
+  #conf-bar { height: 100%; border-radius: 4px; transition: width 0.3s, background 0.3s; background: var(--green); }
+  #conf-val { font-size: 1.1rem; color: var(--text); font-weight: bold; }
+
+  /* ══════════════════════════════════════════
+     MIDDLE COLUMN — detection params panel
+  ══════════════════════════════════════════ */
+  #middle {
+    border-left: 1px solid var(--border);
+    background: var(--surface);
+    overflow-y: auto;
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  #middle::-webkit-scrollbar { width: 4px; }
+  #middle::-webkit-scrollbar-track { background: transparent; }
+  #middle::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .mid-sec-title {
+    font-size: 0.58rem;
+    letter-spacing: 2px;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  /* Vitals grid — 2 columns in middle panel */
+  #vitals-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .vital-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+  }
+  .v-lbl { font-size: 0.55rem; color: var(--muted); margin-bottom: 3px; letter-spacing: 0.5px; }
+  .v-val { font-size: 1.1rem; color: var(--accent); font-weight: bold; }
+  .vital-card.fever     { border-color: var(--yellow); }
+  .vital-card.high-fever { border-color: var(--red); background: #1a0000; animation: blink 0.8s step-start infinite; }
+
+  /* Alert log */
+  #alert-block {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-height: 120px;
+  }
+  #alert-title { font-size: 0.55rem; color: var(--muted); letter-spacing: 2px; margin-bottom: 5px; }
+  #alert-log { font-size: 0.65rem; color: var(--yellow); line-height: 1.7; overflow-y: auto; flex: 1; }
+
+  @keyframes blink { 50% { opacity: 0.35; } }
+
+  /* ══════════════════════════════════════════
+     RIGHT COLUMN — scrollable tuning panel
+  ══════════════════════════════════════════ */
+  #right {
+    border-left: 1px solid var(--border);
+    background: var(--surface);
+    overflow-y: auto;
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  #right::-webkit-scrollbar { width: 4px; }
+  #right::-webkit-scrollbar-track { background: transparent; }
+  #right::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  /* Section headers in right panel */
+  .sec-hdr {
+    font-size: 0.58rem;
+    letter-spacing: 2.5px;
+    color: var(--muted);
+    text-transform: uppercase;
+    padding: 10px 12px 6px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .sec-hdr:first-child { border-top: none; }
+  .sec-hdr-icon { font-size: 0.8rem; }
+
+  .sec-body { padding: 0 12px 10px; display: flex; flex-direction: column; gap: 6px; }
+
+  /* Buttons */
+  .btn-row { display: flex; flex-wrap: wrap; gap: 5px; }
+  .btn {
+    background: #0d1420;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 4px 10px;
+    font-size: 0.65rem;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+    letter-spacing: 0.5px;
+  }
+  .btn:hover { background: #162035; border-color: var(--accent); }
+  .btn.active { background: var(--accent); color: #000; border-color: var(--accent); font-weight: bold; }
+  .btn.full { width: 100%; text-align: center; padding: 6px 10px; }
+  .btn.green-active.active { background: var(--green); color: #000; border-color: var(--green); }
+  .btn.red-active { border-color: #7f1d1d; color: #fca5a5; }
+  .btn.red-active.active { background: var(--red); color: #fff; border-color: var(--red); }
+
+  /* Slider rows */
+  .ctrl-row {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    align-items: center;
+    gap: 5px;
+  }
+  .ctrl-lbl { font-size: 0.68rem; color: var(--text); }
+  input[type=range] {
+    width: 90px;
+    accent-color: var(--accent);
+    height: 3px;
+    cursor: pointer;
+  }
+  .ctrl-val { font-size: 0.68rem; color: var(--accent); min-width: 32px; text-align: right; }
+
+  /* ML panel special styling */
+  #ml-panel-box {
+    background: #0a0f1c;
+    border: 1px solid var(--accent2);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  #ml-result-inner {
+    display: none;
+    padding: 8px 10px;
+    border-top: 1px solid var(--border);
+    text-align: center;
+  }
+  #ml-result-inner.visible { display: block; }
+  #ml-big-label { font-size: 1.0rem; font-weight: bold; color: var(--accent); margin-bottom: 4px; }
+  #ml-conf-bar-bg { background: #1e293b; border-radius: 3px; height: 8px; overflow: hidden; margin-bottom: 3px; }
+  #ml-conf-bar { height: 100%; border-radius: 3px; width: 0%; background: var(--green); transition: width 0.3s, background 0.3s; }
+  #ml-conf-pct { font-size: 0.7rem; color: var(--text); }
+  #ml-status-msg { font-size: 0.59rem; color: var(--muted); margin-top: 5px; line-height: 1.5; }
+
+  /* ML capture */
+  #folder-status {
+    font-size: 0.59rem;
+    color: var(--muted);
+    padding: 4px 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    text-align: center;
+  }
+  .cap-count { font-size: 0.58rem; color: var(--muted); margin-top: 2px; }
+  #capture-status {
+    font-size: 0.6rem;
+    color: var(--muted);
+    padding: 4px 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    text-align: center;
+  }
+
+  /* Divider */
+  .hdiv { border: none; border-top: 1px solid var(--border); margin: 0; }
+
+  /* Small 2-col button group */
+  .btn-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .btn-trio  { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; }
+</style>
+</head>
+<body>
+
+<!-- ══════════════ HEADER ══════════════ -->
+<div id="header">
+  <h1>🌡 PATIENT <span>THERMAL</span> MONITOR · SIMULATION</h1>
+  <span class="hdr-chip" id="fps-chip">— FPS</span>
+  <span class="hdr-chip" id="bg-chip">BG: —</span>
+  <span class="hdr-chip" id="serial-status" class="err">● SENSOR</span>
+</div>
+
+<!-- ══════════════ ROOT LAYOUT ══════════════ -->
+<div id="root">
+
+  <!-- ════════ LEFT COLUMN ════════ -->
+  <div id="left">
+
+    <!-- Thermal image block -->
+    <div id="thermal-block">
+      <div id="thermal-hdr">
+        <span id="thermal-title">THERMAL IMAGE</span>
+        <div id="cm-bar">
+          <button class="cm-btn active" id="cm-ironbow"  onclick="setColormap('ironbow')">Ironbow</button>
+          <button class="cm-btn" id="cm-medical"  onclick="setColormap('medical')">Medical</button>
+          <button class="cm-btn" id="cm-whitehot" onclick="setColormap('whitehot')">White-Hot</button>
+          <button class="cm-btn" id="cm-violet"   onclick="setColormap('violet')">Violet</button>
+        </div>
+      </div>
+      <div id="canvas-wrap">
+        <canvas id="thermal-canvas" width="320" height="240"></canvas>
+      </div>
+      <div id="colorbar-row">
+        <span class="cb-val" id="cb-min">--°</span>
+        <canvas id="colorbar-canvas" width="256" height="10"></canvas>
+        <span class="cb-val" id="cb-max">--°</span>
+      </div>
+    </div>
+
+    <!-- Mode badge -->
+    <div id="mode-badge" class="mode0">No Patient</div>
+
+    <!-- Bottom row: patient state cards + confidence -->
+    <div id="bottom-row">
+
+      <!-- Patient state cards -->
+      <div id="ps-block">
+        <div class="ps-sec-title">Patient State</div>
+        <div class="ps-cards">
+          <div class="ps-card" id="ps-moving">
+            <div class="ps-icon">🔴</div>
+            <div class="ps-lbl">Moving/<br>Agitated</div>
+            <div class="ps-dot"></div>
+          </div>
+          <div class="ps-card" id="ps-sitting">
+            <div class="ps-icon">🟡</div>
+            <div class="ps-lbl">Sitting<br>Up</div>
+            <div class="ps-dot"></div>
+          </div>
+          <div class="ps-card" id="ps-leftbed">
+            <div class="ps-icon">⚠️</div>
+            <div class="ps-lbl">Left<br>Bed</div>
+            <div class="ps-dot"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Confidence bar -->
+      <div id="conf-block">
+        <span id="conf-label">DETECTION CONFIDENCE</span>
+        <div id="conf-bar-bg"><div id="conf-bar" style="width:0%"></div></div>
+        <span id="conf-val">0.0 %</span>
+      </div>
+
+    </div><!-- bottom-row -->
+
+  </div><!-- left -->
+
+  <!-- ════════ MIDDLE COLUMN — detection params ════════ -->
+  <div id="middle">
+
+    <div class="mid-sec-title">Detection Params</div>
+
+    <!-- Vitals grid -->
+    <div id="vitals-grid">
+      <div class="vital-card" id="card-peak">
+        <div class="v-lbl">PEAK SKIN</div>
+        <div class="v-val" id="val-peak">--.-°C</div>
+      </div>
+      <div class="vital-card">
+        <div class="v-lbl">AMBIENT</div>
+        <div class="v-val" id="val-ambient">--.-°C</div>
+      </div>
+      <div class="vital-card">
+        <div class="v-lbl">HUMIDITY</div>
+        <div class="v-val" id="val-hum">--.-%</div>
+      </div>
+      <div class="vital-card">
+        <div class="v-lbl">FRAME MAX</div>
+        <div class="v-val" id="val-max">--.-°C</div>
+      </div>
+      <div class="vital-card">
+        <div class="v-lbl">FRAME MIN</div>
+        <div class="v-val" id="val-min">--.-°C</div>
+      </div>
+      <div class="vital-card">
+        <div class="v-lbl">FRAMES</div>
+        <div class="v-val" id="val-frames">0</div>
+      </div>
+    </div>
+
+    <!-- Alert log -->
+    <div id="alert-block">
+      <div id="alert-title">ALERT LOG</div>
+      <div id="alert-log">System starting…</div>
+    </div>
+
+  </div><!-- middle -->
+</div><!-- root -->
+
+<script>
+// ─────────────────────────────────────────────────────────────
+// Socket & canvas
+// ─────────────────────────────────────────────────────────────
+const canvas   = document.getElementById('thermal-canvas');
+const ctx      = canvas.getContext('2d');
+const cbCanvas = document.getElementById('colorbar-canvas');
+const cbCtx    = cbCanvas.getContext('2d');
+
+let offscreen = document.createElement('canvas');
+let offCtx    = offscreen.getContext('2d');
+let imgData   = null;
+let lastOutW  = -1, lastOutH = -1;
+
+const COLOURMAP_NAMES = ['ironbow','medical','whitehot','violet'];
+const MODE_NAMES = [
+  'No Patient',
+  'Patient Moving \u{1F534}',
+  'Patient Sitting Up \u{1F7E1}',
+  'Patient Left Bed \u26A0',
+  'Patient Present \u{1F7E2}'
+];
+
+let latestMeta = { patient_label:'No Patient', camera_mount:'CEILING', colormap_name:'ironbow', range_lo:24.0, range_hi:38.0 };
+
+// ─────────────────────────────────────────────────────────────
+// Canvas sizing — fill the canvas-wrap div
+// ─────────────────────────────────────────────────────────────
+function resizeThermalCanvas(outW, outH) {
+  const wrap = document.getElementById('canvas-wrap');
+  const maxW = wrap.clientWidth;
+  const maxH = wrap.clientHeight;
+  const aspect = outW / outH;
+  let w = maxW, h = Math.round(maxW / aspect);
+  if (h > maxH) { h = maxH; w = Math.round(maxH * aspect); }
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w; canvas.height = h;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// Binary frame renderer
+// ─────────────────────────────────────────────────────────────
+function renderThermalBinary(rgbBytes, outW, outH) {
+  if (outW !== lastOutW || outH !== lastOutH) {
+    offscreen.width = outW; offscreen.height = outH;
+    imgData = offCtx.createImageData(outW, outH);
+    lastOutW = outW; lastOutH = outH;
+  }
+  const d = imgData.data, n = outW * outH;
+  for (let i = 0; i < n; i++) {
+    const b3 = i * 3, b4 = i * 4;
+    d[b4] = rgbBytes[b3]; d[b4+1] = rgbBytes[b3+1]; d[b4+2] = rgbBytes[b3+2]; d[b4+3] = 255;
+  }
+  offCtx.putImageData(imgData, 0, 0);
+  resizeThermalCanvas(outW, outH);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(offscreen, 0, 0, canvas.width, canvas.height);
+}
+
+// ─────────────────────────────────────────────────────────────
+// LUTs for colorbar
+// ─────────────────────────────────────────────────────────────
+function buildLutFromStops(stops) {
+  const lut = [];
+  for (let i = 0; i < 256; i++) {
+    const t = i / 255;
+    let lo = stops[0], hi = stops[stops.length-1];
+    for (let j = 0; j < stops.length-1; j++) {
+      if (stops[j][0] <= t && t <= stops[j+1][0]) { lo = stops[j]; hi = stops[j+1]; break; }
+    }
+    const span = (hi[0]-lo[0]) || 1;
+    const tt = Math.min(1, Math.max(0, (t - lo[0]) / span));
+    lut.push([
+      Math.round(lo[1][0] + (hi[1][0]-lo[1][0])*tt),
+      Math.round(lo[1][1] + (hi[1][1]-lo[1][1])*tt),
+      Math.round(lo[1][2] + (hi[1][2]-lo[1][2])*tt)
+    ]);
+  }
+  return lut;
+}
+const LUTS = {
+  ironbow: buildLutFromStops([[0,[0,0,80]],[0.15,[0,30,200]],[0.30,[0,160,255]],[0.45,[0,230,170]],[0.58,[50,255,50]],[0.70,[230,255,0]],[0.80,[255,160,0]],[0.90,[255,50,0]],[1.0,[180,0,0]]]),
+  medical: buildLutFromStops([[0,[0,0,140]],[0.25,[0,80,220]],[0.45,[20,200,230]],[0.55,[240,240,240]],[0.70,[230,100,40]],[0.85,[200,20,20]],[1.0,[120,0,0]]]),
+  whitehot: Array.from({length:256},(_,i)=>[i,i,i]),
+  violet: buildLutFromStops([[0,[0,0,20]],[0.10,[0,0,80]],[0.20,[30,0,180]],[0.32,[100,0,255]],[0.44,[190,0,255]],[0.55,[255,40,160]],[0.65,[255,100,20]],[0.78,[255,200,0]],[0.90,[255,255,100]],[1.0,[255,255,255]]])
+};
+
+function renderColorbar(cmName, minT, maxT) {
+  const lut = LUTS[cmName] || LUTS.ironbow;
+  const w = cbCanvas.width, h = cbCanvas.height;
+  const id = cbCtx.createImageData(w, h);
+  for (let x = 0; x < w; x++) {
+    const ci = Math.round(x / (w-1) * 255);
+    const [r,g,b] = lut[ci];
+    for (let y = 0; y < h; y++) {
+      const idx = (y*w+x)*4;
+      id.data[idx]=r; id.data[idx+1]=g; id.data[idx+2]=b; id.data[idx+3]=255;
+    }
+  }
+  cbCtx.putImageData(id, 0, 0);
+  document.getElementById('cb-min').textContent = minT.toFixed(1)+'°';
+  document.getElementById('cb-max').textContent = maxT.toFixed(1)+'°';
+}
+
+// ─────────────────────────────────────────────────────────────
+// frame_bin handler
+// ─────────────────────────────────────────────────────────────
+const alertLog = document.getElementById('alert-log');
+let lastAlerts = new Set();
+
+function previewFrame(data) {
+  const buf  = (data instanceof ArrayBuffer) ? data : data.buffer || data;
+  const view = new DataView(buf);
+
+  const flags       = view.getUint8(1);
+  const patient_mode= view.getUint8(2);
+  const colormap_idx= view.getUint8(3);
+  const frame_count = view.getUint16(4, true);
+  const confidence  = view.getUint16(6, true) / 10.0;
+  const ambient_temp= view.getInt16(8, true) / 10.0;
+  const ambient_hum = view.getUint16(10, true) / 10.0;
+  const max_temp    = view.getInt16(12, true) / 10.0;
+  const min_temp    = view.getInt16(14, true) / 10.0;
+  const peak_temp   = view.getInt16(16, true) / 10.0;
+  const fps         = view.getUint16(18, true) / 10.0;
+  const out_w       = view.getUint16(20, true);
+  const out_h       = view.getUint16(22, true);
+
+  const fever_alert = !!(flags & 0x01);
+  const high_fever  = !!(flags & 0x02);
+  const serial_ok   = !!(flags & 0x04);
+  const bg_ready    = !!(flags & 0x08);
+
+  renderThermalBinary(new Uint8Array(buf, 24, out_w * out_h * 3), out_w, out_h);
+
+  const cmName = COLOURMAP_NAMES[colormap_idx] || 'ironbow';
+  renderColorbar(cmName, latestMeta.range_lo, latestMeta.range_hi);
+
+  // Header chips
+  const ss = document.getElementById('serial-status');
+  ss.textContent = serial_ok ? '● SYNTHETIC' : '● SENSOR ERR';
+  ss.className   = 'hdr-chip ' + (serial_ok ? 'ok' : 'err');
+  document.getElementById('fps-chip').textContent = fps.toFixed(1) + ' FPS';
+  document.getElementById('bg-chip').textContent  = bg_ready ? 'BG ✓' : 'BG: init…';
+
+  // Mode badge
+  const badge = document.getElementById('mode-badge');
+  badge.textContent = latestMeta.patient_label || MODE_NAMES[patient_mode] || 'No Patient';
+  badge.className   = 'mode' + patient_mode;
+
+  // Patient state cards
+  document.getElementById('ps-moving') .classList.toggle('active', patient_mode === 1);
+  document.getElementById('ps-sitting').classList.toggle('active', patient_mode === 2);
+  document.getElementById('ps-leftbed').classList.toggle('active', patient_mode === 3);
+
+  // Confidence
+  const bar = document.getElementById('conf-bar');
+  bar.style.width      = confidence + '%';
+  bar.style.background = confidence > 70 ? 'var(--green)' : confidence > 40 ? 'var(--yellow)' : 'var(--red)';
+  document.getElementById('conf-val').textContent = confidence.toFixed(1) + ' %';
+
+  // Vitals
+  document.getElementById('val-peak').textContent    = peak_temp.toFixed(1) + '°C';
+  document.getElementById('val-ambient').textContent = ambient_temp.toFixed(1) + '°C';
+  document.getElementById('val-hum').textContent     = ambient_hum.toFixed(1) + '%';
+  document.getElementById('val-max').textContent     = max_temp.toFixed(1) + '°C';
+  document.getElementById('val-min').textContent     = min_temp.toFixed(1) + '°C';
+  document.getElementById('val-frames').textContent  = frame_count;
+
+  // Fever card
+  const cp = document.getElementById('card-peak');
+  cp.className = high_fever ? 'vital-card high-fever' : fever_alert ? 'vital-card fever' : 'vital-card';
+
+  // BG status text
+  
+
+  // Alert log
+  const newAlerts = [];
+  if (high_fever)        newAlerts.push('⚠ HIGH FEVER ' + peak_temp.toFixed(1) + '°C');
+  else if (fever_alert)  newAlerts.push('🌡 Fever ' + peak_temp.toFixed(1) + '°C');
+  if (patient_mode === 3) newAlerts.push('🚨 Patient left bed!');
+  if (patient_mode === 1) newAlerts.push('⚡ Patient moving / agitated');
+  if (patient_mode === 2) newAlerts.push('🟡 Patient sitting up');
+  newAlerts.forEach(a => {
+    if (!lastAlerts.has(a)) {
+      const el = document.createElement('div');
+      el.textContent = new Date().toLocaleTimeString() + '  ' + a;
+      alertLog.prepend(el);
+      while (alertLog.childElementCount > 20) alertLog.removeChild(alertLog.lastChild);
+    }
+  });
+  lastAlerts = new Set(newAlerts);
+}
+function setColormap(cm) {
+  COLOURMAP_NAMES.forEach(c => document.getElementById('cm-'+c).classList.remove('active'));
+  document.getElementById('cm-'+cm).classList.add('active');
+  latestMeta.colormap_name=cm;
+}
+let step=0;
+function replay(){
+  const w=32,h=24, phase=step%96,mode=phase<60?4:phase<72?3:0;
+  const data=new ArrayBuffer(24+3*w*h),v=new DataView(data);
+  const cm=latestMeta.colormap_name;
+  [2,12,mode,COLOURMAP_NAMES.indexOf(cm)].forEach((x,i)=>v.setUint8(i,x));
+  [step,mode===4?890:0,250,500,mode===4?350:254,245,mode===4?350:254,40,w,h].forEach((x,i)=>v.setUint16(4+i*2,x,true));
+  const pixels=new Uint8Array(data,24);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const dx=x-16-Math.sin(step/8);
+    const shape=Math.max(Math.exp(-dx*dx/27-(y-16)**2/70),Math.exp(-dx*dx/9-(y-5)**2/10));
+    const value=22+Math.round(5*Math.sin(x+y/3)+(mode===4?190*shape:0));
+    pixels.set(LUTS[cm][value],(y*w+x)*3);
+  }
+  latestMeta.patient_label=MODE_NAMES[mode];
+  previewFrame(data);step++;
+}
+replay();setInterval(replay,250);
+</script></body></html>
