@@ -48,5 +48,5 @@ A bed-exit notification gives staff a reason to check on the patient. It cannot 
 
 ---
 
-**Prawin M** · Biomedical Engineering · PSG College of Technology  
-Academic prototype · Concept overview
+**[Prawin M](https://github.com/prawinm-engineer)** · Project developer and maintainer  
+Biomedical Engineering · PSG College of Technology
