@@ -12,7 +12,7 @@
 
 ## Dashboard preview
 
-[Download the ZIP](https://github.com/prawinm-engineer/thermal-patient-detection/archive/refs/heads/main.zip), extract it and open **demo.html**. The prototype’s original thermal display and colour palettes run on a loop of simulated readings. Device settings, live communication, recording and model controls are excluded. No real alerts are sent.
+[Download the ZIP](https://github.com/prawinm-engineer/thermal-patient-monitoring/archive/refs/heads/main.zip), extract it and open **demo.html**. The prototype’s original thermal display and colour palettes run on a loop of simulated readings. Device settings, live communication, recording and model controls are excluded. No real alerts are sent.
 
 ## When does an empty bed need attention?
 
